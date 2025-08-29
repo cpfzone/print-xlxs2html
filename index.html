@@ -1,0 +1,912 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <title>Excel转HTML打印模板 - 重新设计版本</title>
+    <script src="https://unpkg.com/exceljs@4.4.0/dist/exceljs.min.js"></script>
+    <style>
+        @media print {
+            body { 
+                margin: 0; 
+                width: var(--page-width, 210mm);
+                height: var(--page-height, 297mm);
+            }
+            .no-print { display: none; }
+            
+            #printContainer {
+                width: calc(var(--page-width, 210mm) - 2 * var(--page-margin, 10mm));
+                height: calc(var(--page-height, 297mm) - 2 * var(--page-margin, 10mm));
+                margin: var(--page-margin, 10mm);
+                transform: scale(calc(var(--table-scale, 100) / 100));
+                transform-origin: top left;
+            }
+            
+            table {
+                width: 100%!important;
+                border-collapse: collapse;
+                page-break-inside: avoid;
+            }
+            th, td {
+                border: 1px solid #000;
+                padding: 8px;
+                white-space: pre-wrap;
+                word-wrap: break-word;
+            }
+        }
+        
+        table {
+            border-collapse: collapse;
+            table-layout: fixed;
+            width: auto;
+            margin: 0 auto;
+        }
+        th, td {
+            border: 1px solid #ddd;
+            padding: 4px 8px;
+            text-align: left;
+            vertical-align: top;
+            white-space: pre-wrap;
+            word-wrap: break-word;
+            overflow: hidden;
+        }
+        th {
+            background-color: #f2f2f2;
+        }
+        
+        /* 设置界面样式 */
+        .no-print {
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+            font-family: Arial, sans-serif;
+        }
+        
+        .upload-section {
+            margin-bottom: 30px;
+            padding: 20px;
+            background: #f8f9fa;
+            border-radius: 8px;
+            text-align: center;
+        }
+        
+        .upload-section input[type="file"] {
+            margin-right: 10px;
+            padding: 8px;
+        }
+        
+        .upload-section button {
+            padding: 8px 16px;
+            background: #007bff;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+        }
+        
+        .upload-section button:hover {
+            background: #0056b3;
+        }
+        
+        .print-settings {
+            background: white;
+            border: 1px solid #ddd;
+            border-radius: 8px;
+            padding: 20px;
+            margin-bottom: 20px;
+        }
+        
+        .print-settings h3 {
+            margin-top: 0;
+            color: #333;
+            border-bottom: 2px solid #007bff;
+            padding-bottom: 10px;
+        }
+        
+        .setting-group {
+            margin-bottom: 15px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        
+        .setting-group label {
+            min-width: 120px;
+            font-weight: bold;
+            color: #555;
+        }
+        
+        .setting-group select,
+        .setting-group input[type="number"] {
+            padding: 6px 10px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            font-size: 14px;
+        }
+        
+        .setting-group select:focus,
+        .setting-group input[type="number"]:focus {
+            outline: none;
+            border-color: #007bff;
+            box-shadow: 0 0 0 2px rgba(0,123,255,0.25);
+        }
+    </style>
+</head>
+<body>
+    <div class="no-print">
+        <div class="upload-section">
+            <input type="file" id="excelFile" accept=".xlsx, .xls">
+            <button onclick="previewPrint()">预览</button>
+            <button onclick="window.print()">打印</button>
+        </div>
+        
+        <div class="print-settings">
+            <h3>打印设置</h3>
+            <div class="setting-group">
+                <label for="pageSize">页面尺寸:</label>
+                <select id="pageSize" onchange="updatePageSize()">
+                    <option value="A4">A4 (210 × 297 mm)</option>
+                    <option value="A5">A5 (148 × 210 mm)</option>
+                    <option value="A3">A3 (297 × 420 mm)</option>
+                    <option value="Letter">Letter (216 × 279 mm)</option>
+                    <option value="Legal">Legal (216 × 356 mm)</option>
+                    <option value="custom">自定义尺寸</option>
+                </select>
+            </div>
+            
+            <div id="customSize" class="setting-group" style="display: none;">
+                <label for="customWidth">宽度 (mm):</label>
+                <input type="number" id="customWidth" value="210" min="1" max="1000" onchange="updateCustomSize()">
+                
+                <label for="customHeight">高度 (mm):</label>
+                <input type="number" id="customHeight" value="297" min="1" max="1000" onchange="updateCustomSize()">
+            </div>
+            
+            <div class="setting-group">
+                <label for="pageOrientation">方向:</label>
+                <select id="pageOrientation" onchange="updatePageOrientation()">
+                    <option value="portrait">纵向</option>
+                    <option value="landscape">横向</option>
+                </select>
+            </div>
+            
+            <div class="setting-group">
+                <label for="pageMargin">页边距 (mm):</label>
+                <input type="number" id="pageMargin" value="10" min="0" max="50" onchange="updatePageMargin()">
+            </div>
+            
+            <div class="setting-group">
+                <label for="tableScale">表格缩放 (%):</label>
+                <input type="number" id="tableScale" value="100" min="10" max="200" onchange="updateTableScale()">
+                <button onclick="testScale()" style="margin-left: 10px; padding: 4px 8px; background: #28a745; color: white; border: none; border-radius: 4px; cursor: pointer;">测试缩放</button>
+                <button onclick="testAdaptiveScale()" style="margin-left: 10px; padding: 4px 8px; background: #dc3545; color: white; border: none; border-radius: 4px; cursor: pointer;">测试自适应</button>
+            </div>
+        </div>
+    </div>
+    <div id="printContainer"></div>
+
+    <script>
+        // 页面尺寸配置
+        const pageSizes = {
+            'A4': { width: 210, height: 297 },
+            'A5': { width: 148, height: 210 },
+            'A3': { width: 297, height: 420 },
+            'Letter': { width: 216, height: 279 },
+            'Legal': { width: 216, height: 356 }
+        };
+        
+        // 打印设置函数
+        function updatePageSize() {
+            const pageSize = document.getElementById('pageSize').value;
+            const customSizeDiv = document.getElementById('customSize');
+            
+            if (pageSize === 'custom') {
+                customSizeDiv.style.display = 'flex';
+            } else {
+                customSizeDiv.style.display = 'none';
+                const size = pageSizes[pageSize];
+                if (size) {
+                    document.getElementById('customWidth').value = size.width;
+                    document.getElementById('customHeight').value = size.height;
+                }
+            }
+            updatePrintStyles();
+        }
+        
+        function updateCustomSize() {
+            updatePrintStyles();
+        }
+        
+        function updatePageOrientation() {
+            updatePrintStyles();
+        }
+        
+        function updatePageMargin() {
+            updatePrintStyles();
+        }
+        
+        function updateTableScale() {
+            updatePrintStyles();
+        }
+        
+        function testScale() {
+            const printContainer = document.getElementById('printContainer');
+            if (printContainer.innerHTML.trim() === '') {
+                alert('请先上传Excel文件');
+                return;
+            }
+            
+            // 测试不同页面尺寸的自适应缩放
+            const testSizes = [
+                { name: 'A4', width: 210, height: 297 },
+                { name: 'A5', width: 148, height: 210 },
+                { name: '小标签', width: 90, height: 30 }
+            ];
+            
+            let currentIndex = 0;
+            
+            function applyTestSize() {
+                if (currentIndex >= testSizes.length) {
+                    // 恢复A4尺寸
+                    document.getElementById('pageSize').value = 'A4';
+                    document.getElementById('tableScale').value = 100;
+                    updatePrintStyles();
+                    alert('自适应缩放测试完成，已恢复到A4尺寸');
+                    return;
+                }
+                
+                const testSize = testSizes[currentIndex];
+                document.getElementById('pageSize').value = 'custom';
+                document.getElementById('customWidth').value = testSize.width;
+                document.getElementById('customHeight').value = testSize.height;
+                document.getElementById('tableScale').value = 100;
+                updatePrintStyles();
+                
+                // 显示测试信息
+                const testInfo = document.createElement('div');
+                testInfo.style.cssText = `
+                    position: fixed;
+                    top: 20px;
+                    right: 20px;
+                    background: #28a745;
+                    color: white;
+                    padding: 10px;
+                    border-radius: 5px;
+                    z-index: 1000;
+                    font-size: 14px;
+                `;
+                testInfo.innerHTML = `
+                    <strong>自适应缩放测试</strong><br>
+                    当前尺寸: ${testSize.name}<br>
+                    ${testSize.width}×${testSize.height}mm<br>
+                    内容会自动调整大小<br>
+                    <button onclick="this.parentElement.remove();" 
+                            style="margin-top: 5px; padding: 2px 8px; background: white; color: #28a745; border: none; border-radius: 3px; cursor: pointer;">
+                        继续测试
+                    </button>
+                `;
+                document.body.appendChild(testInfo);
+                
+                setTimeout(() => {
+                    testInfo.remove();
+                    currentIndex++;
+                    applyTestSize();
+                }, 3000); // 每3秒切换一次
+            }
+            
+            applyTestSize();
+        }
+        
+        function testAdaptiveScale() {
+            const printContainer = document.getElementById('printContainer');
+            if (printContainer.innerHTML.trim() === '') {
+                alert('请先上传Excel文件');
+                return;
+            }
+            
+            // 立即测试小尺寸的自适应缩放
+            document.getElementById('pageSize').value = 'custom';
+            document.getElementById('customWidth').value = 50;
+            document.getElementById('customHeight').value = 20;
+            document.getElementById('pageMargin').value = 2;
+            document.getElementById('tableScale').value = 100;
+            updatePrintStyles();
+            
+            // 显示测试信息
+            const testInfo = document.createElement('div');
+            testInfo.style.cssText = `
+                position: fixed;
+                top: 20px;
+                right: 20px;
+                background: #dc3545;
+                color: white;
+                padding: 10px;
+                border-radius: 5px;
+                z-index: 1000;
+                font-size: 14px;
+                max-width: 200px;
+            `;
+            testInfo.innerHTML = `
+                <strong>自适应缩放测试</strong><br>
+                页面尺寸: 50×20mm<br>
+                边距: 2mm<br>
+                内容应该自动缩小以适应小尺寸<br>
+                <button onclick="this.parentElement.remove(); document.getElementById('pageSize').value = 'A4'; document.getElementById('pageMargin').value = 10; updatePrintStyles();" 
+                        style="margin-top: 5px; padding: 2px 8px; background: white; color: #dc3545; border: none; border-radius: 3px; cursor: pointer;">
+                    恢复A4
+                </button>
+            `;
+            document.body.appendChild(testInfo);
+            
+            console.log('=== 自适应缩放测试开始 ===');
+            console.log('设置页面尺寸为50×20mm，内容应该自动缩小');
+        }
+        
+        function previewPrint() {
+            const printContainer = document.getElementById('printContainer');
+            if (printContainer.innerHTML.trim() === '') {
+                alert('请先上传Excel文件');
+                return;
+            }
+            
+            // 创建预览窗口
+            const previewWindow = window.open('', '_blank', 'width=800,height=600');
+            const pageSize = document.getElementById('pageSize').value;
+            const orientation = document.getElementById('pageOrientation').value;
+            const margin = document.getElementById('pageMargin').value;
+            const scale = document.getElementById('tableScale').value;
+            
+            let width, height;
+            if (pageSize === 'custom') {
+                width = document.getElementById('customWidth').value;
+                height = document.getElementById('customHeight').value;
+            } else {
+                const size = pageSizes[pageSize];
+                width = size.width;
+                height = size.height;
+            }
+            
+            if (orientation === 'landscape') {
+                [width, height] = [height, width];
+            }
+            
+            // 获取缩放后的HTML内容
+            let scaledHTML = printContainer.innerHTML;
+            if (scale !== '100') {
+                // 应用缩放到预览内容
+                const tempDiv = document.createElement('div');
+                tempDiv.innerHTML = scaledHTML;
+                const cells = tempDiv.querySelectorAll('th, td');
+                cells.forEach(cell => {
+                    const originalStyle = cell.getAttribute('data-original-style');
+                    if (originalStyle) {
+                        const scaledStyle = scaleStyle(originalStyle, scale);
+                        cell.setAttribute('style', scaledStyle);
+                    }
+                });
+                scaledHTML = tempDiv.innerHTML;
+            }
+            
+            const previewHTML = `
+                <!DOCTYPE html>
+                <html>
+                <head>
+                    <title>打印预览</title>
+                    <style>
+                        body { 
+                            margin: 0; 
+                            font-family: Arial, sans-serif;
+                            background: #f0f0f0;
+                            padding: 20px;
+                        }
+                        .preview-container {
+                            background: white;
+                            box-shadow: 0 0 10px rgba(0,0,0,0.3);
+                            margin: 0 auto;
+                            width: ${width}mm;
+                            height: ${height}mm;
+                            position: relative;
+                            transform: scale(0.8);
+                            transform-origin: top center;
+                        }
+                        .preview-content {
+                            width: calc(100% - 2 * ${margin}mm);
+                            height: calc(100% - 2 * ${margin}mm);
+                            margin: ${margin}mm;
+                        }
+                        .preview-info {
+                            text-align: center;
+                            margin-bottom: 20px;
+                            color: #666;
+                        }
+                    </style>
+                </head>
+                <body>
+                    <div class="preview-info">
+                        <h3>打印预览 - ${pageSize} ${orientation === 'landscape' ? '横向' : '纵向'}</h3>
+                        <p>尺寸: ${width} × ${height} mm | 边距: ${margin} mm | 缩放: ${scale}%</p>
+                    </div>
+                    <div class="preview-container">
+                        <div class="preview-content">
+                            ${scaledHTML}
+                        </div>
+                    </div>
+                </body>
+                </html>
+            `;
+            
+            previewWindow.document.write(previewHTML);
+            previewWindow.document.close();
+        }
+        
+        function updatePrintStyles() {
+            const pageSize = document.getElementById('pageSize').value;
+            const orientation = document.getElementById('pageOrientation').value;
+            const margin = document.getElementById('pageMargin').value;
+            const scale = document.getElementById('tableScale').value;
+            
+            let width, height;
+            if (pageSize === 'custom') {
+                width = document.getElementById('customWidth').value;
+                height = document.getElementById('customHeight').value;
+            } else {
+                const size = pageSizes[pageSize];
+                width = size.width;
+                height = size.height;
+            }
+            
+            // 根据方向调整尺寸
+            if (orientation === 'landscape') {
+                [width, height] = [height, width];
+            }
+            
+            // 计算自适应缩放比例
+            const adaptiveScale = calculateAdaptiveScale(width, height, margin);
+            
+            // 更新CSS变量
+            document.documentElement.style.setProperty('--page-width', `${width}mm`);
+            document.documentElement.style.setProperty('--page-height', `${height}mm`);
+            document.documentElement.style.setProperty('--page-margin', `${margin}mm`);
+            document.documentElement.style.setProperty('--table-scale', `${scale}%`);
+            
+            // 应用自适应缩放和用户设置的缩放
+            const finalScale = (adaptiveScale * scale) / 100;
+            updateTableContentScale(finalScale);
+            
+            console.log(`打印设置更新: ${width}×${height}mm, ${orientation}, 边距${margin}mm, 用户缩放${scale}%, 自适应缩放${Math.round(adaptiveScale)}%, 最终缩放${Math.round(finalScale)}%`);
+        }
+        
+        function calculateAdaptiveScale(pageWidth, pageHeight, margin) {
+            const printContainer = document.getElementById('printContainer');
+            const table = printContainer.querySelector('table');
+            if (!table) return 100;
+            
+            // 获取表格的原始尺寸
+            const tableRect = table.getBoundingClientRect();
+            const tableWidth = tableRect.width;
+            const tableHeight = tableRect.height;
+            
+            // 计算可用空间（页面尺寸减去边距）
+            const availableWidth = (pageWidth - 2 * margin) * 3.779527559; // mm转px (1mm ≈ 3.78px)
+            const availableHeight = (pageHeight - 2 * margin) * 3.779527559;
+            
+            // 计算缩放比例
+            const scaleX = availableWidth / tableWidth;
+            const scaleY = availableHeight / tableHeight;
+            
+            // 取较小的缩放比例，确保表格完全适应页面
+            let adaptiveScale = Math.min(scaleX, scaleY);
+            
+            // 如果页面很小，允许更大的缩放比例
+            if (pageWidth < 100 || pageHeight < 100) {
+                adaptiveScale = Math.min(scaleX, scaleY, 200); // 小页面允许最大200%缩放
+            } else {
+                adaptiveScale = Math.min(scaleX, scaleY, 100); // 正常页面最大100%
+            }
+            
+            console.log(`自适应缩放计算: 表格${Math.round(tableWidth)}×${Math.round(tableHeight)}px, 可用空间${Math.round(availableWidth)}×${Math.round(availableHeight)}px, 缩放比例${Math.round(adaptiveScale)}%`);
+            
+            return Math.max(adaptiveScale, 5); // 最小不小于5%
+        }
+        
+        function updateTableContentScale(scale) {
+            const printContainer = document.getElementById('printContainer');
+            const table = printContainer.querySelector('table');
+            if (!table) {
+                console.log('没有找到表格，跳过缩放');
+                return;
+            }
+            
+            console.log(`开始应用缩放: ${scale}%`);
+            
+            // 获取所有单元格
+            const cells = table.querySelectorAll('th, td');
+            console.log(`找到 ${cells.length} 个单元格`);
+            
+            let scaledCount = 0;
+            cells.forEach((cell, index) => {
+                const originalStyle = cell.getAttribute('data-original-style');
+                if (originalStyle) {
+                    // 解析原始样式并应用缩放
+                    const scaledStyle = scaleStyle(originalStyle, scale);
+                    cell.setAttribute('style', scaledStyle);
+                    scaledCount++;
+                    console.log(`单元格 ${index + 1}: 原始样式="${originalStyle}" -> 缩放样式="${scaledStyle}"`);
+                } else {
+                    console.log(`单元格 ${index + 1}: 没有原始样式数据`);
+                }
+            });
+            
+            console.log(`缩放完成: 处理了 ${scaledCount} 个单元格`);
+        }
+        
+        function scaleStyle(originalStyle, scale) {
+            const scaleFactor = scale / 100;
+            let scaledStyle = originalStyle;
+            
+            console.log(`缩放样式: 原始="${originalStyle}", 缩放比例=${scaleFactor}`);
+            
+            // 缩放字体大小
+            const fontSizeMatches = scaledStyle.match(/font-size:\s*(\d+)px/g);
+            if (fontSizeMatches) {
+                scaledStyle = scaledStyle.replace(/font-size:\s*(\d+)px/g, (match, size) => {
+                    const scaledSize = Math.round(size * scaleFactor);
+                    console.log(`字体大小: ${size}px -> ${scaledSize}px`);
+                    return `font-size: ${scaledSize}px`;
+                });
+            }
+            
+            // 缩放行高
+            const heightMatches = scaledStyle.match(/height:\s*(\d+)px/g);
+            if (heightMatches) {
+                scaledStyle = scaledStyle.replace(/height:\s*(\d+)px/g, (match, height) => {
+                    const scaledHeight = Math.round(height * scaleFactor);
+                    console.log(`行高: ${height}px -> ${scaledHeight}px`);
+                    return `height: ${scaledHeight}px`;
+                });
+            }
+            
+            // 缩放padding
+            const paddingMatches = scaledStyle.match(/padding:\s*(\d+)px/g);
+            if (paddingMatches) {
+                scaledStyle = scaledStyle.replace(/padding:\s*(\d+)px/g, (match, padding) => {
+                    const scaledPadding = Math.round(padding * scaleFactor);
+                    console.log(`Padding: ${padding}px -> ${scaledPadding}px`);
+                    return `padding: ${scaledPadding}px`;
+                });
+            }
+            
+            console.log(`缩放后样式: "${scaledStyle}"`);
+            return scaledStyle;
+        }
+        
+        // 初始化打印设置
+        document.addEventListener('DOMContentLoaded', function() {
+            updatePrintStyles();
+        });
+        
+        document.getElementById('excelFile').addEventListener('change', async function(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+
+            try {
+                console.log('=== 开始处理Excel文件 ===');
+                
+                // 读取Excel文件
+                const workbook = new ExcelJS.Workbook();
+                await workbook.xlsx.load(await file.arrayBuffer());
+                
+                // 获取第一个工作表
+                const worksheet = workbook.getWorksheet(1);
+                if (!worksheet) {
+                    throw new Error('没有找到工作表');
+                }
+
+                console.log('工作表名称:', worksheet.name);
+                
+                // 获取合并单元格信息
+                const merges = [];
+                if (worksheet.model && worksheet.model.merges) {
+                    console.log('原始合并单元格数据:', worksheet.model.merges);
+                    worksheet.model.merges.forEach((mergeRange, index) => {
+                        console.log(`合并单元格 ${index}:`, mergeRange);
+                        
+                        // 解析合并单元格范围字符串，如 'B4:B5' 或 'C2:C4'
+                        const rangeMatch = mergeRange.match(/^([A-Z]+)(\d+):([A-Z]+)(\d+)$/);
+                        if (rangeMatch) {
+                            const startCol = rangeMatch[1];
+                            const startRow = parseInt(rangeMatch[2]);
+                            const endCol = rangeMatch[3];
+                            const endRow = parseInt(rangeMatch[4]);
+                            
+                            // 将列字母转换为数字
+                            const colToNumber = (colStr) => {
+                                let result = 0;
+                                for (let i = 0; i < colStr.length; i++) {
+                                    result = result * 26 + (colStr.charCodeAt(i) - 64);
+                                }
+                                return result;
+                            };
+                            
+                            const mergeInfo = {
+                                top: startRow,
+                                left: colToNumber(startCol),
+                                bottom: endRow,
+                                right: colToNumber(endCol)
+                            };
+                            merges.push(mergeInfo);
+                            console.log(`合并单元格: ${mergeInfo.top},${mergeInfo.left} -> ${mergeInfo.bottom},${mergeInfo.right}`);
+                        }
+                    });
+                    console.log('合并单元格总数:', merges.length);
+                }
+                
+                // 获取工作表的所有单元格数据
+                const allCells = [];
+                const cellMap = new Map();
+                
+                // 遍历所有行和列，收集有内容的单元格
+                worksheet.eachRow((row, rowNumber) => {
+                    row.eachCell((cell, colNumber) => {
+                        if (cell.value !== null && cell.value !== undefined && cell.value.toString().trim() !== '') {
+                            // 检查是否是被合并的单元格
+                            let isMerged = false;
+                            let isMergeMaster = false;
+                            
+                            for (const merge of merges) {
+                                if (rowNumber >= merge.top && rowNumber <= merge.bottom && 
+                                    colNumber >= merge.left && colNumber <= merge.right) {
+                                    isMerged = true;
+                                    if (rowNumber === merge.top && colNumber === merge.left) {
+                                        isMergeMaster = true;
+                                    } else {
+                                        // 这是被合并的单元格，跳过
+                                        console.log(`跳过被合并单元格: ${rowNumber},${colNumber}`);
+                                        break;
+                                    }
+                                }
+                            }
+                            
+                            if (!isMerged || isMergeMaster) {
+                                const cellInfo = {
+                                    row: rowNumber,
+                                    col: colNumber,
+                                    value: cell.value.toString(),
+                                    style: cell.style,
+                                    address: cell.address
+                                };
+                                allCells.push(cellInfo);
+                                cellMap.set(`${rowNumber}-${colNumber}`, cellInfo);
+                            }
+                        }
+                    });
+                });
+                
+                console.log('找到的单元格数量:', allCells.length);
+                allCells.forEach(cell => {
+                    console.log(`单元格 ${cell.address}: "${cell.value}"`);
+                });
+                
+                // 计算实际的数据范围
+                if (allCells.length === 0) {
+                    throw new Error('没有找到任何有内容的单元格');
+                }
+                
+                const minRow = Math.min(...allCells.map(c => c.row));
+                const maxRow = Math.max(...allCells.map(c => c.row));
+                const minCol = Math.min(...allCells.map(c => c.col));
+                const maxCol = Math.max(...allCells.map(c => c.col));
+                
+                console.log(`实际数据范围: 行 ${minRow}-${maxRow}, 列 ${minCol}-${maxCol}`);
+                
+                // 获取列宽和行高信息
+                const colWidths = {};
+                const rowHeights = {};
+                
+                for (let col = minCol; col <= maxCol; col++) {
+                    const column = worksheet.getColumn(col);
+                    if (column && column.width) {
+                        colWidths[col] = column.width;
+                        console.log(`列 ${col} 宽度: ${column.width}`);
+                    }
+                }
+                
+                for (let row = minRow; row <= maxRow; row++) {
+                    const rowObj = worksheet.getRow(row);
+                    if (rowObj && rowObj.height) {
+                        rowHeights[row] = rowObj.height;
+                        console.log(`行 ${row} 高度: ${rowObj.height}`);
+                    }
+                }
+                
+                // 构建HTML表格
+                let html = '<table id="printTable">';
+                
+                // 添加列宽样式
+                html += '<colgroup>';
+                for (let col = minCol; col <= maxCol; col++) {
+                    let width = 'auto';
+                    if (colWidths[col]) {
+                        // Excel列宽单位转换为像素，更精确的转换
+                        const widthPx = Math.round(colWidths[col] * 8.5);
+                        width = `${widthPx}px`;
+                        console.log(`列 ${col} 宽度: ${colWidths[col]} -> ${widthPx}px`);
+                    }
+                    html += `<col style="width: ${width};">`;
+                }
+                html += '</colgroup>';
+                
+                // 逐行构建表格
+                for (let rowNum = minRow; rowNum <= maxRow; rowNum++) {
+                    // 检查这一行是否有内容
+                    const rowCells = allCells.filter(cell => cell.row === rowNum);
+                    if (rowCells.length === 0) {
+                        console.log(`跳过空行: ${rowNum}`);
+                        continue;
+                    }
+                    
+                    console.log(`处理行 ${rowNum}:`, rowCells.map(c => `${c.col}: "${c.value}"`).join(', '));
+                    
+                    // 添加行高样式
+                    let rowStyle = '';
+                    if (rowHeights[rowNum]) {
+                        // Excel行高单位转换为像素，更精确的转换
+                        const heightPx = Math.round(rowHeights[rowNum] * 0.8);
+                        rowStyle = `style="height: ${heightPx}px;"`;
+                        console.log(`行 ${rowNum} 高度: ${rowHeights[rowNum]} -> ${heightPx}px`);
+                    }
+                    
+                    html += `<tr ${rowStyle}>`;
+                    
+                    // 逐列处理
+                    for (let colNum = minCol; colNum <= maxCol; colNum++) {
+                        const cellKey = `${rowNum}-${colNum}`;
+                        const cellInfo = cellMap.get(cellKey);
+                        
+                        // 检查是否是被合并的单元格
+                        let isMerged = false;
+                        let isMergeMaster = false;
+                        let mergeColspan = 1;
+                        let mergeRowspan = 1;
+                        
+                        console.log(`检查单元格 ${rowNum},${colNum} 是否在合并区域内...`);
+                        
+                        for (const merge of merges) {
+                            console.log(`  检查合并区域: ${merge.top},${merge.left} -> ${merge.bottom},${merge.right}`);
+                            if (rowNum >= merge.top && rowNum <= merge.bottom && 
+                                colNum >= merge.left && colNum <= merge.right) {
+                                isMerged = true;
+                                console.log(`  单元格 ${rowNum},${colNum} 在合并区域内`);
+                                if (rowNum === merge.top && colNum === merge.left) {
+                                    isMergeMaster = true;
+                                    mergeColspan = merge.right - merge.left + 1;
+                                    mergeRowspan = merge.bottom - merge.top + 1;
+                                    console.log(`合并单元格主单元格: ${rowNum},${colNum} -> colspan=${mergeColspan}, rowspan=${mergeRowspan}`);
+                                } else {
+                                    // 这是被合并的单元格，跳过
+                                    console.log(`跳过被合并单元格: ${rowNum},${colNum} (属于合并区域 ${merge.top},${merge.left}-${merge.bottom},${merge.right})`);
+                                    break;
+                                }
+                            }
+                        }
+                        
+                        if (isMerged && !isMergeMaster) {
+                            console.log(`跳过被合并单元格: ${rowNum},${colNum}`);
+                            continue;
+                        }
+                        
+                        // 获取单元格值
+                        let cellValue = '';
+                        let cellStyle = '';
+                        
+                        if (cellInfo) {
+                            cellValue = cellInfo.value;
+                            console.log(`单元格 ${rowNum},${colNum}: "${cellValue}"`);
+                            
+                            // 提取样式信息
+                            if (cellInfo.style) {
+                                console.log(`单元格 ${rowNum},${colNum} 样式:`, cellInfo.style);
+                                
+                                // 字体大小
+                                if (cellInfo.style.font && cellInfo.style.font.size) {
+                                    const fontSize = cellInfo.style.font.size;
+                                    const fontSizePx = Math.round(fontSize * 1.33);
+                                    cellStyle += `font-size: ${fontSizePx}px;`;
+                                    console.log(`字体大小: ${fontSize}pt -> ${fontSizePx}px`);
+                                }
+                                
+                                // 字体加粗
+                                if (cellInfo.style.font && cellInfo.style.font.bold) {
+                                    cellStyle += `font-weight: bold;`;
+                                }
+                                
+                                // 字体斜体
+                                if (cellInfo.style.font && cellInfo.style.font.italic) {
+                                    cellStyle += `font-style: italic;`;
+                                }
+                                
+                                // 字体名称
+                                if (cellInfo.style.font && cellInfo.style.font.name) {
+                                    cellStyle += `font-family: "${cellInfo.style.font.name}", sans-serif;`;
+                                }
+                                
+                                // 文本对齐
+                                if (cellInfo.style.alignment) {
+                                    if (cellInfo.style.alignment.horizontal) {
+                                        cellStyle += `text-align: ${cellInfo.style.alignment.horizontal};`;
+                                    }
+                                    if (cellInfo.style.alignment.vertical) {
+                                        cellStyle += `vertical-align: ${cellInfo.style.alignment.vertical};`;
+                                    }
+                                    if (cellInfo.style.alignment.wrapText) {
+                                        cellStyle += `white-space: pre-wrap; word-wrap: break-word;`;
+                                    }
+                                }
+                                
+                                // 背景色
+                                if (cellInfo.style.fill && cellInfo.style.fill.fgColor && cellInfo.style.fill.fgColor.argb) {
+                                    const bgColor = cellInfo.style.fill.fgColor.argb;
+                                    if (bgColor !== '00000000') {
+                                        cellStyle += `background-color: #${bgColor.substring(2)};`;
+                                    }
+                                }
+                                
+                                // 字体颜色
+                                if (cellInfo.style.font && cellInfo.style.font.color && cellInfo.style.font.color.argb) {
+                                    const fontColor = cellInfo.style.font.color.argb;
+                                    if (fontColor !== '00000000') {
+                                        cellStyle += `color: #${fontColor.substring(2)};`;
+                                    }
+                                }
+                            }
+                        }
+                        
+                        // 处理换行符
+                        if (cellValue) {
+                            cellValue = cellValue.replace(/&#10;/g, '<br>');
+                            cellValue = cellValue.replace(/\n/g, '<br>');
+                            cellValue = cellValue.replace(/\r/g, '<br>');
+                            cellValue = cellValue.replace(/\r\n/g, '<br>');
+                        }
+                        
+                        // 构建单元格属性
+                        let cellAttrs = '';
+                        if (mergeColspan > 1) cellAttrs += ` colspan="${mergeColspan}"`;
+                        if (mergeRowspan > 1) cellAttrs += ` rowspan="${mergeRowspan}"`;
+                        if (cellStyle) {
+                            cellAttrs += ` style="${cellStyle}" data-original-style="${cellStyle}"`;
+                        }
+                        
+                        const tag = rowNum === minRow ? 'th' : 'td';
+                        html += `<${tag}${cellAttrs}>${cellValue}</${tag}>`;
+                    }
+                    
+                    html += '</tr>';
+                }
+                
+                html += '</table>';
+
+                console.log('=== 转换完成 ===');
+                
+                // 保存为模板文件
+                const blob = new Blob([html], { type: 'text/html' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = '打印模板.html';
+                a.click();
+
+                // 渲染到页面
+                document.getElementById('printContainer').innerHTML = html;
+                
+                // 应用当前的缩放设置
+                const currentScale = document.getElementById('tableScale').value;
+                updateTableContentScale(currentScale);
+                
+            } catch (error) {
+                console.error('转换失败:', error);
+                alert('转换失败: ' + error.message);
+            }
+        });
+    </script>
+</body>
+</html>

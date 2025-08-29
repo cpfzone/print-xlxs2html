@@ -1,0 +1,20 @@
+{
+  "name": "print-xlxs2html",
+  "version": "1.0.0",
+  "description": "Web打印编辑器 - 支持拖拽编辑的在线设计工具",
+  "main": "server/index.js",
+  "scripts": {
+    "dev": "concurrently \"npm run dev:frontend\" \"npm run dev:backend\"",
+    "dev:frontend": "cd frontend && npm run dev",
+    "dev:backend": "cd server && npm run dev",
+    "build": "cd frontend && npm run build",
+    "start": "cd server && npm start",
+    "install:all": "npm install && cd frontend && npm install && cd ../server && npm install"
+  },
+  "keywords": ["print", "editor", "canvas", "fabric.js", "vue3"],
+  "author": "Your Name",
+  "license": "MIT",
+  "devDependencies": {
+    "concurrently": "^8.2.2"
+  }
+} 

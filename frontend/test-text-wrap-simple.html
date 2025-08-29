@@ -1,0 +1,679 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Fabric.js 文本换行测试</title>
+    <script src="https://unpkg.com/fabric@5.3.0/dist/fabric.min.js"></script>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 20px;
+            background: #f5f5f5;
+        }
+        .test-container {
+            max-width: 800px;
+            margin: 0 auto;
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+        }
+        .canvas-container {
+            margin: 20px 0;
+            border: 1px solid #ddd;
+            display: inline-block;
+        }
+        .controls {
+            margin: 20px 0;
+            padding: 15px;
+            background: #f8f9fa;
+            border-radius: 4px;
+        }
+        .control-group {
+            margin: 10px 0;
+        }
+        label {
+            display: inline-block;
+            width: 80px;
+            font-weight: bold;
+        }
+        input, button {
+            margin: 5px;
+            padding: 5px;
+        }
+        button {
+            background: #409eff;
+            color: white;
+            border: none;
+            padding: 8px 16px;
+            border-radius: 4px;
+            cursor: pointer;
+        }
+        button:hover {
+            background: #337ecc;
+        }
+        .log {
+            background: #f8f9fa;
+            border: 1px solid #e9ecef;
+            border-radius: 4px;
+            padding: 15px;
+            margin-top: 20px;
+            max-height: 200px;
+            overflow-y: auto;
+            font-family: monospace;
+            font-size: 12px;
+        }
+    </style>
+</head>
+<body>
+    <div class="test-container">
+        <h1>Fabric.js 文本换行测试</h1>
+        
+        <div class="controls">
+            <div class="control-group">
+                <label>文本内容:</label>
+                <input type="text" id="textContent" value="这是一段很长的文本内容，用来测试自动换行功能是否正常工作。当文本超过设定的宽度时，应该自动换行到下一行。" style="width: 400px;">
+            </div>
+            <div class="control-group">
+                <label>宽度:</label>
+                <input type="number" id="textWidth" value="200" min="50" max="500">
+                <label>高度:</label>
+                <input type="number" id="textHeight" value="100" min="20" max="300">
+            </div>
+            <div class="control-group">
+                <label>字体大小:</label>
+                <input type="number" id="fontSize" value="16" min="8" max="72">
+                <button onclick="updateText()">更新文本</button>
+                <button onclick="addNewText()">添加新文本</button>
+                <button onclick="testWordWrap()">测试换行</button>
+                <button onclick="simpleTest()">简单测试</button>
+                <button onclick="officialTest()">官方文档测试</button>
+                <button onclick="testIText()">测试IText</button>
+                <button onclick="minimalTest()">最简化测试</button>
+                <button onclick="checkVersion()">检查版本</button>
+                <button onclick="testFabricText()">测试fabric.Text</button>
+                <button onclick="testTextboxCorrect()">测试Textbox正确用法</button>
+                <button onclick="testWidthConstraint()">测试宽度限制</button>
+                <button onclick="forceWidthTest()">强制宽度测试</button>
+                <button onclick="officialExample()">官方示例测试</button>
+                <button onclick="alternativeWrapTest()">替代换行测试</button>
+                <button onclick="debugTest()">调试测试</button>
+            </div>
+        </div>
+        
+        <div class="canvas-container">
+            <canvas id="testCanvas" width="600" height="400"></canvas>
+        </div>
+        
+        <div class="log" id="log"></div>
+    </div>
+
+    <script>
+        let canvas;
+        let currentText;
+
+        function log(message) {
+            const logDiv = document.getElementById('log');
+            const timestamp = new Date().toLocaleTimeString();
+            logDiv.innerHTML += `[${timestamp}] ${message}<br>`;
+            logDiv.scrollTop = logDiv.scrollHeight;
+            console.log(message);
+        }
+
+        function initCanvas() {
+            canvas = new fabric.Canvas('testCanvas', {
+                backgroundColor: '#ffffff'
+            });
+            log('Canvas初始化完成');
+        }
+
+        function addNewText() {
+            const content = document.getElementById('textContent').value;
+            const width = parseInt(document.getElementById('textWidth').value);
+            const height = parseInt(document.getElementById('textHeight').value);
+            const fontSize = parseInt(document.getElementById('fontSize').value);
+
+            log(`添加新文本: "${content}"`);
+            log(`尺寸: ${width}x${height}, 字体: ${fontSize}px`);
+
+            // 尝试使用 Textbox 而不是 Text
+            currentText = new fabric.Textbox(content, {
+                left: 50,
+                top: 50,
+                width: width,
+                height: height,
+                fontSize: fontSize,
+                fill: '#000000',
+                textAlign: 'left',
+                selectable: true,
+                hasControls: true,
+                hasBorders: true,
+                lineHeight: 1.2,
+                splitByGrapheme: false,
+                wordWrap: 'break-word',
+                breakWords: true
+            });
+
+            canvas.add(currentText);
+            canvas.renderAll();
+            log('文本已添加到画布');
+            log(`文本对象属性: wordWrap=${currentText.wordWrap}, breakWords=${currentText.breakWords}`);
+        }
+
+        function updateText() {
+            if (!currentText) {
+                log('请先添加文本');
+                return;
+            }
+
+            const content = document.getElementById('textContent').value;
+            const width = parseInt(document.getElementById('textWidth').value);
+            const height = parseInt(document.getElementById('textHeight').value);
+            const fontSize = parseInt(document.getElementById('fontSize').value);
+
+            log(`更新文本: "${content}"`);
+            log(`新尺寸: ${width}x${height}, 新字体: ${fontSize}px`);
+
+            currentText.set({
+                text: content,
+                width: width,
+                height: height,
+                fontSize: fontSize,
+                wordWrap: 'break-word',
+                breakWords: true
+            });
+
+            canvas.renderAll();
+            log('文本已更新');
+            log(`更新后文本对象属性: wordWrap=${currentText.wordWrap}, breakWords=${currentText.breakWords}`);
+        }
+
+        function testWordWrap() {
+            if (!currentText) {
+                log('请先添加文本');
+                return;
+            }
+
+            log('=== 测试文本换行 ===');
+            log(`当前宽度: ${currentText.width}`);
+            log(`当前高度: ${currentText.height}`);
+            log(`当前文本: ${currentText.text}`);
+            log(`wordWrap: ${currentText.wordWrap}`);
+            log(`breakWords: ${currentText.breakWords}`);
+            log(`文本对象类型: ${currentText.type}`);
+            log(`文本对象构造函数: ${currentText.constructor.name}`);
+            
+            // 检查文本的边界框
+            const boundingRect = currentText.getBoundingRect();
+            log(`边界框: ${JSON.stringify(boundingRect)}`);
+            
+            // 检查文本的尺寸
+            log(`文本实际宽度: ${currentText._getTextWidth()}`);
+            log(`文本实际高度: ${currentText._getTextHeight()}`);
+            
+            // 测试不同的换行设置
+            const testSettings = [
+                { wordWrap: 'break-word', breakWords: true },
+                { wordWrap: 'normal', breakWords: true },
+                { wordWrap: 'break-word', breakWords: false },
+                { wordWrap: 'normal', breakWords: false }
+            ];
+
+            testSettings.forEach((setting, index) => {
+                log(`测试设置 ${index + 1}:`, setting);
+                currentText.set(setting);
+                canvas.renderAll();
+                log(`设置 ${index + 1} 应用完成`);
+                log(`设置后宽度: ${currentText.width}, 高度: ${currentText.height}`);
+            });
+        }
+
+        function checkVersion() {
+            log('=== 检查Fabric.js版本 ===');
+            log(`Fabric.js版本: ${fabric.version}`);
+            log(`Fabric.js对象:`, fabric);
+            
+            // 检查可用的文本类
+            log('可用的文本类:');
+            log('- fabric.Text:', typeof fabric.Text);
+            log('- fabric.IText:', typeof fabric.IText);
+            log('- fabric.Textbox:', typeof fabric.Textbox);
+            
+            // 检查Textbox的默认属性
+            const testTextbox = new fabric.Textbox('test');
+            log('Textbox默认属性:');
+            log('- wordWrap:', testTextbox.wordWrap);
+            log('- breakWords:', testTextbox.breakWords);
+            log('- width:', testTextbox.width);
+            log('- height:', testTextbox.height);
+        }
+
+        function minimalTest() {
+            log('=== 最简化测试 ===');
+            
+            // 清除画布
+            canvas.clear();
+            
+            // 最简化的Textbox，只设置必要的属性
+            const minimalText = new fabric.Textbox('这是一段很长的文本内容，用来测试自动换行功能是否正常工作。', {
+                left: 50,
+                top: 50,
+                width: 150,
+                fontSize: 16,
+                fill: '#000000'
+            });
+            
+            canvas.add(minimalText);
+            canvas.renderAll();
+            
+            log('最简化Textbox已添加');
+            log(`设置宽度: ${minimalText.width}`);
+            log(`实际宽度: ${minimalText.width * minimalText.scaleX}`);
+            log(`实际高度: ${minimalText.height * minimalText.scaleY}`);
+            log(`wordWrap: ${minimalText.wordWrap}`);
+            log(`breakWords: ${minimalText.breakWords}`);
+            
+            currentText = minimalText;
+        }
+
+        function officialTest() {
+            log('=== 官方文档测试 ===');
+            
+            // 清除画布
+            canvas.clear();
+            
+            // 基于官方文档的Textbox用法
+            const officialText = new fabric.Textbox('这是一段很长的文本内容，用来测试自动换行功能是否正常工作。当文本超过设定的宽度时，应该自动换行到下一行。', {
+                left: 50,
+                top: 50,
+                width: 150,
+                fontSize: 16,
+                fill: '#000000',
+                textAlign: 'left',
+                editable: true
+            });
+            
+            canvas.add(officialText);
+            canvas.renderAll();
+            
+            log('官方Textbox已添加');
+            log(`设置宽度: ${officialText.width}`);
+            log(`实际宽度: ${officialText.width * officialText.scaleX}`);
+            log(`实际高度: ${officialText.height * officialText.scaleY}`);
+            log(`wordWrap: ${officialText.wordWrap}`);
+            log(`breakWords: ${officialText.breakWords}`);
+            
+            currentText = officialText;
+        }
+
+        function testIText() {
+            log('=== 测试IText ===');
+            
+            // 清除画布
+            canvas.clear();
+            
+            // 尝试使用IText
+            const iText = new fabric.IText('这是一段很长的文本内容，用来测试自动换行功能是否正常工作。当文本超过设定的宽度时，应该自动换行到下一行。', {
+                left: 50,
+                top: 50,
+                width: 150,
+                fontSize: 16,
+                fill: '#000000',
+                wordWrap: 'break-word',
+                breakWords: true,
+                textAlign: 'left'
+            });
+            
+            canvas.add(iText);
+            canvas.renderAll();
+            
+            log('IText已添加');
+            log(`设置宽度: ${iText.width}`);
+            log(`实际宽度: ${iText.width * iText.scaleX}`);
+            log(`实际高度: ${iText.height * iText.scaleY}`);
+            log(`wordWrap: ${iText.wordWrap}`);
+            log(`breakWords: ${iText.breakWords}`);
+            
+            currentText = iText;
+        }
+
+        function simpleTest() {
+            log('=== 简单测试 ===');
+            
+            // 清除画布
+            canvas.clear();
+            
+            // 创建一个简单的Textbox，不设置固定宽度，让它自动换行
+            const simpleText = new fabric.Textbox('这是一段很长的文本内容，用来测试自动换行功能是否正常工作。当文本超过设定的宽度时，应该自动换行到下一行。', {
+                left: 50,
+                top: 50,
+                width: 150,
+                fontSize: 16,
+                fill: '#000000',
+                wordWrap: 'break-word',
+                breakWords: true,
+                textAlign: 'left'
+            });
+            
+            canvas.add(simpleText);
+            canvas.renderAll();
+            
+            log('简单Textbox已添加');
+            log(`设置宽度: ${simpleText.width}`);
+            log(`实际宽度: ${simpleText.width * simpleText.scaleX}`);
+            log(`实际高度: ${simpleText.height * simpleText.scaleY}`);
+            log(`wordWrap: ${simpleText.wordWrap}`);
+            log(`breakWords: ${simpleText.breakWords}`);
+            
+            // 强制重新计算尺寸
+            simpleText.setCoords();
+            canvas.renderAll();
+            
+            log('强制重新计算后:');
+            log(`设置宽度: ${simpleText.width}`);
+            log(`实际宽度: ${simpleText.width * simpleText.scaleX}`);
+            log(`实际高度: ${simpleText.height * simpleText.scaleY}`);
+            
+            currentText = simpleText;
+        }
+
+        function testFabricText() {
+            log('=== 测试fabric.Text ===');
+            
+            // 清除画布
+            canvas.clear();
+            
+            // 使用fabric.Text
+            const fabricText = new fabric.Text('这是一段很长的文本内容，用来测试自动换行功能是否正常工作。', {
+                left: 50,
+                top: 50,
+                width: 150,
+                fontSize: 16,
+                fill: '#000000',
+                wordWrap: 'break-word',
+                breakWords: true
+            });
+            
+            canvas.add(fabricText);
+            canvas.renderAll();
+            
+            log('fabric.Text已添加');
+            log(`设置宽度: ${fabricText.width}`);
+            log(`实际宽度: ${fabricText.width * fabricText.scaleX}`);
+            log(`实际高度: ${fabricText.height * fabricText.scaleY}`);
+            log(`wordWrap: ${fabricText.wordWrap}`);
+            log(`breakWords: ${fabricText.breakWords}`);
+            
+            currentText = fabricText;
+        }
+
+        function debugTest() {
+            log('=== 调试测试 ===');
+            
+            // 清除画布
+            canvas.clear();
+            
+            // 创建一个简单的文本，然后逐步调试
+            const debugText = new fabric.Text('这是一段很长的文本内容，用来测试自动换行功能是否正常工作。', {
+                left: 50,
+                top: 50,
+                width: 100,
+                fontSize: 16,
+                fill: '#000000'
+            });
+            
+            canvas.add(debugText);
+            canvas.renderAll();
+            
+            log('调试文本已添加');
+            log(`初始宽度: ${debugText.width}`);
+            log(`初始高度: ${debugText.height}`);
+            
+            // 逐步添加属性
+            setTimeout(() => {
+                log('添加wordWrap属性...');
+                debugText.set('wordWrap', 'break-word');
+                canvas.renderAll();
+                log(`添加wordWrap后宽度: ${debugText.width}, 高度: ${debugText.height}`);
+            }, 100);
+            
+            setTimeout(() => {
+                log('添加breakWords属性...');
+                debugText.set('breakWords', true);
+                canvas.renderAll();
+                log(`添加breakWords后宽度: ${debugText.width}, 高度: ${debugText.height}`);
+            }, 200);
+            
+            setTimeout(() => {
+                log('强制设置宽度...');
+                debugText.set('width', 100);
+                canvas.renderAll();
+                log(`强制设置宽度后: ${debugText.width}, 高度: ${debugText.height}`);
+            }, 300);
+            
+            currentText = debugText;
+        }
+
+        function alternativeWrapTest() {
+            log('=== 替代换行测试 ===');
+            
+            // 清除画布
+            canvas.clear();
+            
+            // 尝试使用不同的换行方法
+            const altText = new fabric.Text('这是一段很长的文本内容，用来测试自动换行功能是否正常工作。', {
+                left: 50,
+                top: 50,
+                width: 100,
+                fontSize: 16,
+                fill: '#000000',
+                wordWrap: 'break-word',
+                breakWords: true,
+                textAlign: 'left',
+                lockScalingX: true,
+                lockScalingY: true,
+                // 尝试其他可能的属性
+                splitByGrapheme: false,
+                lineHeight: 1.2
+            });
+            
+            canvas.add(altText);
+            canvas.renderAll();
+            
+            log('替代换行文本已添加');
+            log(`设置宽度: ${altText.width}`);
+            log(`实际宽度: ${altText.width * altText.scaleX}`);
+            log(`实际高度: ${altText.height * altText.scaleY}`);
+            log(`wordWrap: ${altText.wordWrap}`);
+            log(`breakWords: ${altText.breakWords}`);
+            log(`splitByGrapheme: ${altText.splitByGrapheme}`);
+            log(`lineHeight: ${altText.lineHeight}`);
+            
+            // 尝试手动换行
+            setTimeout(() => {
+                log('尝试手动换行...');
+                altText.set({
+                    text: '这是一段很长的\n文本内容，用来测试\n自动换行功能是否\n正常工作。'
+                });
+                canvas.renderAll();
+                log('手动换行后:');
+                log(`设置宽度: ${altText.width}`);
+                log(`实际宽度: ${altText.width * altText.scaleX}`);
+                log(`实际高度: ${altText.height * altText.scaleY}`);
+            }, 200);
+            
+            currentText = altText;
+        }
+
+        function forceWidthTest() {
+            log('=== 强制宽度测试 ===');
+            
+            // 清除画布
+            canvas.clear();
+            
+            // 使用fabric.Text并强制应用宽度
+            const forceText = new fabric.Text('这是一段很长的文本内容，用来测试自动换行功能是否正常工作。', {
+                left: 50,
+                top: 50,
+                width: 100,
+                fontSize: 16,
+                fill: '#000000',
+                wordWrap: 'break-word',
+                breakWords: true,
+                textAlign: 'left'
+            });
+            
+            // 强制设置宽度并锁定缩放
+            forceText.set({
+                width: 100,
+                lockScalingX: true,
+                lockScalingY: true
+            });
+            
+            canvas.add(forceText);
+            canvas.renderAll();
+            
+            log('强制宽度文本已添加');
+            log(`设置宽度: ${forceText.width}`);
+            log(`实际宽度: ${forceText.width * forceText.scaleX}`);
+            log(`实际高度: ${forceText.height * forceText.scaleY}`);
+            log(`wordWrap: ${forceText.wordWrap}`);
+            log(`breakWords: ${forceText.breakWords}`);
+            log(`文本内容: "${forceText.text}"`);
+            
+            // 尝试强制重新计算
+            setTimeout(() => {
+                forceText.set('width', 100);
+                canvas.renderAll();
+                log('强制重新设置宽度后:');
+                log(`设置宽度: ${forceText.width}`);
+                log(`实际宽度: ${forceText.width * forceText.scaleX}`);
+                log(`实际高度: ${forceText.height * forceText.scaleY}`);
+            }, 100);
+            
+            currentText = forceText;
+        }
+
+        function officialExample() {
+            log('=== 官方示例测试 ===');
+            
+            // 清除画布
+            canvas.clear();
+            
+            // 基于官方文档的示例
+            const officialText = new fabric.Textbox('这是一段很长的文本内容，用来测试自动换行功能是否正常工作。', {
+                left: 50,
+                top: 50,
+                width: 100,
+                fontSize: 16,
+                fill: '#000000',
+                textAlign: 'left',
+                editable: true,
+                lockUniScaling: true,
+                lockScalingX: true,
+                lockScalingY: true
+            });
+            
+            // 强制设置宽度
+            officialText.set('width', 100);
+            
+            canvas.add(officialText);
+            canvas.renderAll();
+            
+            log('官方示例已添加');
+            log(`设置宽度: ${officialText.width}`);
+            log(`实际宽度: ${officialText.width * officialText.scaleX}`);
+            log(`实际高度: ${officialText.height * officialText.scaleY}`);
+            log(`wordWrap: ${officialText.wordWrap}`);
+            log(`breakWords: ${officialText.breakWords}`);
+            log(`文本内容: "${officialText.text}"`);
+            
+            // 尝试强制重新计算
+            setTimeout(() => {
+                officialText.set('width', 100);
+                canvas.renderAll();
+                log('强制重新设置宽度后:');
+                log(`设置宽度: ${officialText.width}`);
+                log(`实际宽度: ${officialText.width * officialText.scaleX}`);
+                log(`实际高度: ${officialText.height * officialText.scaleY}`);
+            }, 100);
+            
+            currentText = officialText;
+        }
+
+        function testTextboxCorrect() {
+            log('=== 测试Textbox正确用法 ===');
+            
+            // 清除画布
+            canvas.clear();
+            
+            // 使用Textbox的正确用法
+            const textbox = new fabric.Textbox('这是一段很长的文本内容，用来测试自动换行功能是否正常工作。', {
+                left: 50,
+                top: 50,
+                width: 100,
+                fontSize: 16,
+                fill: '#000000',
+                textAlign: 'left',
+                editable: true,
+                lockUniScaling: true
+            });
+            
+            canvas.add(textbox);
+            canvas.renderAll();
+            
+            log('Textbox正确用法已添加');
+            log(`设置宽度: ${textbox.width}`);
+            log(`实际宽度: ${textbox.width * textbox.scaleX}`);
+            log(`实际高度: ${textbox.height * textbox.scaleY}`);
+            log(`wordWrap: ${textbox.wordWrap}`);
+            log(`breakWords: ${textbox.breakWords}`);
+            log(`文本内容: "${textbox.text}"`);
+            
+            currentText = textbox;
+        }
+
+        function testWidthConstraint() {
+            log('=== 测试宽度限制 ===');
+            
+            // 清除画布
+            canvas.clear();
+            
+            // 创建一个有明确宽度限制的文本
+            const constrainedText = new fabric.Text('这是一段很长的文本内容，用来测试自动换行功能是否正常工作。', {
+                left: 50,
+                top: 50,
+                width: 100, // 设置一个很小的宽度
+                fontSize: 16,
+                fill: '#000000',
+                wordWrap: 'break-word',
+                breakWords: true,
+                textAlign: 'left'
+            });
+            
+            canvas.add(constrainedText);
+            canvas.renderAll();
+            
+            log('宽度限制文本已添加');
+            log(`设置宽度: ${constrainedText.width}`);
+            log(`实际宽度: ${constrainedText.width * constrainedText.scaleX}`);
+            log(`实际高度: ${constrainedText.height * constrainedText.scaleY}`);
+            log(`wordWrap: ${constrainedText.wordWrap}`);
+            log(`breakWords: ${constrainedText.breakWords}`);
+            
+            // 检查文本是否被截断
+            log(`文本内容: "${constrainedText.text}"`);
+            log(`文本长度: ${constrainedText.text.length}`);
+            
+            currentText = constrainedText;
+        }
+
+        // 初始化
+        document.addEventListener('DOMContentLoaded', function() {
+            initCanvas();
+            addNewText();
+        });
+    </script>
+</body>
+</html> 
